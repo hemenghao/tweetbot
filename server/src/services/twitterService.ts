@@ -46,6 +46,11 @@ const shouldUseMock = (): boolean => {
   return !config.twitterApiKey || config.twitterMockEnabled;
 };
 
+const isServiceDiscontinued = (error: unknown): boolean =>
+  axios.isAxiosError(error) &&
+  error.response?.status === 410 &&
+  error.response.data?.code === 'service_discontinued';
+
 const withAuthHeaders = () => ({
   headers: {
     Authorization: `Bearer ${config.twitterApiKey}`,
@@ -112,6 +117,10 @@ export const fetchFollowingByHandle = async (handle: string): Promise<TwitterPro
     const users = response.data?.data || response.data?.following || [];
     return users.map(normalizeUserProfile);
   } catch (error) {
+    if (isServiceDiscontinued(error)) {
+      logger.warn('TwitterAPI.io has shut down. Skipping following import to avoid using sample data.');
+      return [];
+    }
     logger.warn(
       `Failed to fetch following list via TwitterAPI.io: ${(error as Error).message}. Falling back to mock data.`
     );
@@ -133,6 +142,10 @@ export const fetchRecentTweetsForUser = async (
     const tweets = response.data?.data || response.data?.tweets || [];
     return tweets.map(normalizeTweet).slice(0, limit);
   } catch (error) {
+    if (isServiceDiscontinued(error)) {
+      logger.warn('TwitterAPI.io has shut down. Skipping tweet analysis to avoid using sample data.');
+      return [];
+    }
     logger.warn(
       `Failed to fetch tweets for @${handle} via TwitterAPI.io: ${(error as Error).message}. Using mock data.`
     );
